@@ -36,3 +36,24 @@ updates:
       # without waiting.
       exclude:
         - nephosolutions/*
+
+  # yamllint and its dependencies in requirements.txt, which action.yml installs: callers run them,
+  # so a bump cuts a patch release (deps prefix) that reaches them like an action update.
+  #
+  # Dependabot rewrites a bumped pin's --hash with the hashes of every file of the new version on
+  # PyPI (all wheels and the sdist), not only the wheel for ubuntu-26.04's Python. pip still
+  # installs only a file with one of those hashes, and action.yml's runner check keeps the Python
+  # version pinned. README.md, "Bumping yamllint", says what to check in the pull request.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      pip:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: deps
+    # The same week's wait as above. No exclude: no PyPI package is ours.
+    cooldown:
+      default-days: 7

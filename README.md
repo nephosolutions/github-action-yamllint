@@ -1,76 +1,116 @@
-# github-actions-template
+# github-action-yamllint
 
-Template of NephoSolutions' shared GitHub Actions (`github-action-<name>`) and shared workflows
-(`github-workflow-<name>`). Every such repository is generated from it, and it is the **canonical source of the
-lifecycle copies**: the files every repository needs to be reviewed, checked and released, copied rather than called.
-Other templates (`terraform-module-template`, an application template) copy them from here and keep each file's SPDX
-copyright and license header. A change to a copy is made here first and then carried into the copies, one pull request
-per repository.
+A composite GitHub Action that lints every YAML file of the caller's checkout with
+[yamllint](https://github.com/adrienverge/yamllint), against the caller's `.yamllint`. yamllint and its dependencies
+are pinned by version and SHA-256 in [`requirements.txt`](requirements.txt), so a replaced or compromised release on
+PyPI fails the hash check instead of running. NephoSolutions' repositories run it in their required **YAML Lint**
+check.
 
-**This template never releases.** Its release job skips itself on any template repository, so it doesn't hand a
-`CHANGELOG.md` or a manifest version to the repositories generated from it.
+## Usage
 
-<!-- In a generated repository: replace the heading with the repository's name and the two paragraphs above with one
-or two sentences on what the action or shared workflow does and who calls it. Placeholders below: NAME is the
-repository's name, WORKFLOW the shipped workflow's file name without .yaml, JOB its job id. -->
+```yaml
+jobs:
+  yamllint:
+    name: YAML Lint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint YAML
+        uses: nephosolutions/github-action-yamllint@<sha> # v1.0.0
+```
+
+The action checks the runner, creates a venv of the runner's `/usr/bin/python3` in `$RUNNER_TEMP`, installs
+`requirements.txt` into it (`--require-hashes --only-binary :all: --no-deps`) and runs `yamllint --format github .` in
+the workspace root. yamllint reads the repository's `.yamllint` (or `.yamllint.yaml`, `.yamllint.yml`), and its
+defaults without one. Errors fail the step and appear as annotations on the pull request; warnings appear as
+annotations only.
+
+Pin the commit SHA of a release, with its version as a comment. A tag can be moved and a branch moves on its own; a
+SHA runs exactly the code that was reviewed and released. Take the SHA of a `vX.Y.Z` tag from the releases, not a
+commit in between:
+
+```sh
+git ls-remote https://github.com/nephosolutions/github-action-yamllint.git refs/tags/v1.0.0
+```
+
+### Keeping the pin current
+
+Dependabot's `github-actions` ecosystem proposes the next release's SHA and rewrites the version comment. Exclude
+`nephosolutions/*` from the cooldown, so our own releases arrive without waiting (see this repository's
+`.github/dependabot.yml`). A new yamllint version reaches callers this way, as a patch release.
+
+## Interface
+
+What callers depend on. Changing any of it incompatibly (a removed or renamed input or output, a new required input,
+more permissions, another runner) is a major release.
+
+| Item | Value |
+|------|-------|
+| Inputs | none |
+| Outputs | none |
+| Permissions the caller must grant | `contents: read`, for the checkout before the action. The action itself uses no token. |
+| Runner | `ubuntu-26.04`, x86_64. The action fails with an error on another OS or architecture, or when `/usr/bin/python3` isn't 3.14: PyYAML is pinned to its wheel for that Python. |
+| Reads | the checkout in `$GITHUB_WORKSPACE` and its `.yamllint` |
+| Writes | a venv in `$RUNNER_TEMP/github-action-yamllint` |
+
+## Bumping yamllint
+
+**Dependabot** (`pip` in `.github/dependabot.yml`) proposes new versions of the three pins in `requirements.txt` once a
+week, in one pull request with the `deps` prefix, after a 7-day cooldown. Merged, it cuts a patch release. It rewrites
+each bumped pin's hashes with those of every file of the new version on PyPI (all wheels and the source
+distribution), not only the wheel for ubuntu-26.04: pip still installs only a file with one of those hashes, never the
+source distribution (`--only-binary :all:`), and the action's runner check keeps the Python version pinned. In its pull
+request, check:
+
+- yamllint's [changelog](https://github.com/adrienverge/yamllint/blob/master/CHANGELOG.rst): a new or stricter
+  default rule can fail callers' checks that passed before. If one does, mark the pull request's title breaking
+  (`deps!:`), which makes the release major.
+- yamllint's runtime dependencies (`dependencies` in its `pyproject.toml`): `--no-deps` installs only what
+  `requirements.txt` lists, so a new dependency must be added there, with its hash, and a dependency's new version
+  must still satisfy yamllint's range.
+
+**By hand:** download the wheels for ubuntu-26.04's Python and take their hashes:
+
+```sh
+pip download --dest wheels --no-deps --only-binary :all: \
+  --implementation cp --python-version 3.14 --platform manylinux_2_28_x86_64 \
+  yamllint==X.Y.Z pathspec==X.Y.Z pyyaml==X.Y.Z
+pip hash wheels/*
+```
+
+Put each version and hash into `requirements.txt`, one `--hash` per pin. When ubuntu-26.04's runner moves to
+another Python (or callers move to another runner), PyYAML's hash and `EXPECTED_PYTHON` in `action.yml` move together;
+another runner is a major release.
 
 ## Lifecycle copies
+
+Copied from [github-actions-template](https://github.com/nephosolutions/github-actions-template), their canonical
+source: a change to one is made there first and then carried into the copies.
 
 | File | What it does |
 |------|--------------|
 | `.github/workflows/pull-request.yaml` | Job **Pull Request Check**: the pull request's title is a Conventional Commit (or GitHub's `Revert "…"`), its description has a *Why* and a *What* section and at least 30 characters besides them. Bots are exempt from the description check, not the title check. |
-| `.github/workflows/lint.yaml` | Jobs **actionlint** (lints the workflows) and **YAML Lint** (lints every YAML file against `.yamllint`). |
+| `.github/workflows/lint.yaml` | Jobs **actionlint** (lints the workflows and `action.yml`) and **YAML Lint** (lints every YAML file against `.yamllint`; here with this repository's own action, `uses: ./`, so the required check tests the code under review). |
 | `.github/workflows/release.yaml` | Job **Release Please**: opens the release pull request and tags `vX.Y.Z`, as the repository's own release App. Skipped on template repositories. |
-| `.github/dependabot.yml` | Weekly grouped update of the action pins, prefix `deps`, a 7-day cooldown except for `nephosolutions/*`. |
+| `.github/dependabot.yml` | Weekly grouped update of the action pins, prefix `deps`, a 7-day cooldown except for `nephosolutions/*`. Here also of `requirements.txt` (`pip`). |
 | `.github/CODEOWNERS` | `@nephosolutions/github-actions-maintainers` owns everything. |
 | `.github/pull_request_template.md` | The *Why* and *What* sections the Pull Request Check asks for. |
 | `.github/actionlint.yaml`, `.yamllint`, `.editorconfig` | Linter and editor settings. |
-| `release-please-config.json`, `.release-please-manifest.json` | One package at the root, tags `vX.Y.Z` from 1.0.0, one `CHANGELOG.md`. |
+| `release-please-config.json`, `.release-please-manifest.json` | One package at the root, tags `vX.Y.Z` from 1.0.0, one `CHANGELOG.md`. Changes to `.github/` alone cut no release. |
 | `REUSE.toml`, `LICENSES/Apache-2.0.txt` | Copyright and license of the files without an SPDX header (this README, the pull request template, the two JSON files, the `CHANGELOG.md` release-please creates), and the license text where [REUSE](https://reuse.software) looks for it. `LICENSE` holds the same text for GitHub. |
 
 `Pull Request Check`, `actionlint` and `YAML Lint` are the required checks on `main`, set by
-[github-organization](https://github.com/nephosolutions/github-organization) on this template and every repository
-generated from it. They are the job names, so rename a job there first.
-
-## After generating this repository
-
-Work through this once, then delete this section.
-
-1. **Manifest:** the repository exists because of its entry in github-organization's `manifests/github-actions.yaml`
-   (under `actions:` or `workflows:`), which also sets its rulesets, required checks and `release` environment.
-   Change those settings there, never by hand.
-2. **Release App:** set up what [Release App](#release-app) lists. NephoSolutions maintainers follow the runbook
-   [docs/github-actions.md](https://github.com/nephosolutions/github-organization/blob/main/docs/github-actions.md)
-   in github-organization: the App's IDs go into the manifest entry (`release_app`), its private key into the
-   `release` environment's secret `RELEASE_PLEASE_PRIVATE_KEY`.
-3. **Until the App is wired, the release job fails on every push to `main`** with an error that links
-   [Release App](#release-app). That's expected. Once it is, the next push to `main` (or a `workflow_dispatch` on
-   `main`) opens the release pull request.
-4. **Action repositories** add `"exclude-paths": [".github"]` to the package in `release-please-config.json`, so a
-   change to their own CI cuts no release. Workflow repositories don't: their shipped workflow lives in
-   `.github/workflows/`, and excluding it would swallow its releases.
-5. **Add what the repository ships:**
-   - an action: `action.yml` at the repository root, so callers reference it as `nephosolutions/NAME@<sha>`;
-   - a shared workflow: `.github/workflows/WORKFLOW.yaml` with `on: workflow_call`, next to the lifecycle workflows.
-
-   Test it from the repository's own CI on pull requests: an action with `uses: ./` in a job, a shared workflow with
-   `uses: ./.github/workflows/WORKFLOW.yaml` as a job. If the test job should be required, add its name to the
-   manifest entry's `required_checks`.
-
-   Add a Dependabot entry in `.github/dependabot.yml` for every other ecosystem the shipped code uses (for example
-   `pip` for a hashed `requirements.txt` next to `action.yml`), with the same schedule, group, `deps` prefix and
-   cooldown, so its versions are kept current and reach callers as a patch release.
-6. **License:** the repository is Apache-2.0 like this template. Keep the SPDX headers
-   (`SPDX-FileCopyrightText`, `SPDX-License-Identifier`) on the copied files, and `REUSE.toml`, which covers the
-   files without one, as the [REUSE specification](https://reuse.software) describes. A repository that isn't meant
-   to be open source deletes or replaces `LICENSE`, `LICENSES/` and `REUSE.toml`'s license entries.
-
-   Files the repository adds itself (`action.yml`, the shipped workflow, a `requirements.txt`, test fixtures) start
-   with the same two lines, `# SPDX-FileCopyrightText: <year> NephoSolutions srl` and
-   `# SPDX-License-Identifier: Apache-2.0` (`requirements.txt` takes `#` comments too). Files that can't carry a
-   comment go into `REUSE.toml`'s `path` list.
-7. Replace the placeholders in this README, delete the usage section that doesn't fit, and fill in
-   [Interface](#interface).
+[github-organization](https://github.com/nephosolutions/github-organization) on every repository generated from
+[github-actions-template](https://github.com/nephosolutions/github-actions-template). They are the job names, so
+rename a job there first. `.github/workflows/test.yaml` (job **Fails on a YAML error**, not required) checks that the
+action fails on a file with a YAML syntax error.
 
 ## Release App
 
@@ -111,63 +151,6 @@ ruleset through Terraform, key rotation) is the runbook
 [docs/github-actions.md](https://github.com/nephosolutions/github-organization/blob/main/docs/github-actions.md) in
 github-organization.
 
-## Usage
-
-Pin the commit SHA of a release, with its version as a comment. A tag can be moved and a branch moves on its own; a
-SHA runs exactly the code that was reviewed and released. Take the SHA of a `vX.Y.Z` tag from the releases, not a
-commit in between:
-
-```sh
-git ls-remote https://github.com/nephosolutions/NAME.git refs/tags/v1.0.0
-```
-
-### Action
-
-```yaml
-steps:
-  - uses: nephosolutions/NAME@<sha> # v1.0.0
-    with:
-      # …
-```
-
-### Shared workflow
-
-```yaml
-jobs:
-  JOB:
-    uses: nephosolutions/NAME/.github/workflows/WORKFLOW.yaml@<sha> # v1.0.0
-    permissions:
-      # what the Interface section lists
-    with:
-      # …
-    secrets:
-      # each one by name; never `secrets: inherit`
-```
-
-A called workflow gets at most the permissions its caller grants. Grant them on the calling job and keep
-`permissions: {}` at the top of the calling workflow. GitHub reports its checks as `<calling job name> / <called job
-name>`.
-
-### Keeping the pin current
-
-Dependabot's `github-actions` ecosystem proposes the next release's SHA and rewrites the version comment. Exclude
-`nephosolutions/*` from the cooldown, so our own releases arrive without waiting (see this repository's
-`.github/dependabot.yml`).
-
-## Interface
-
-What callers depend on. Changing any of it incompatibly (a renamed job, a removed or renamed input or output, a new
-required input or secret, more permissions) is a major release.
-
-| Item | Value |
-|------|-------|
-| Inputs | |
-| Secrets | |
-| Outputs | |
-| Permissions the caller must grant | |
-| Job (shared workflow) | `JOB` (id and name) |
-| Runner | `ubuntu-26.04` |
-
 ## Versions
 
 The repository is released as a whole by [release-please](https://github.com/googleapis/release-please): tags
@@ -182,9 +165,8 @@ commit message release-please reads; the Pull Request Check makes sure it's a Co
 | `feat!:`, `fix!:` or a `BREAKING CHANGE:` footer | major | an incompatible change of the [Interface](#interface) |
 | `ci:`, `docs:`, `chore:`, `refactor:`, `style:`, `test:`, `build:` | none | the rest; not listed in the changelog |
 
-**Dependabot `deps` bumps of the repository's own CI:** an action repository excludes `.github` from its releases, so
-they cut none. A workflow repository ships from `.github/workflows/` and accepts the occasional patch release that
-changes nothing for callers.
+**Dependabot `deps` bumps of the repository's own CI:** `release-please-config.json` excludes `.github` from the
+releases, so they cut none. A bump of `requirements.txt` changes what callers run and cuts a patch release.
 
 **No release loops:** a shared workflow never calls another shared workflow, neither in what it ships nor in its CI,
 and actions don't use each other in a cycle. Otherwise a release of one would be proposed to the other, whose release

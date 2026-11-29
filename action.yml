@@ -1,0 +1,65 @@
+---
+# SPDX-FileCopyrightText: 2026 NephoSolutions srl
+# SPDX-License-Identifier: Apache-2.0
+#
+# Lints every YAML file of the caller's checkout with yamllint, against the caller's .yamllint.
+# The caller's job checks out first (README.md, "Usage").
+#
+# yamllint and its runtime dependencies come from requirements.txt next to this file, each pinned
+# by version and wheel sha256, so a replaced or compromised release on PyPI fails the hash check
+# instead of running. Not the runner image's own yamllint, which changes with every image update.
+#
+# No inputs, no outputs; the interface is in README.md ("Interface"). Changing it incompatibly is
+# a major release.
+name: yamllint
+description: >-
+  Lints every YAML file of the checkout with a pinned, hash-checked yamllint, against the
+  repository's .yamllint.
+author: NephoSolutions
+
+runs:
+  using: composite
+  steps:
+    # requirements.txt pins PyYAML's compiled wheel for ubuntu-26.04: Linux x86_64, CPython 3.14.
+    # Elsewhere, fail here with what's wrong rather than in pip's hash check. Move EXPECTED_PYTHON
+    # together with the PyYAML hash (README.md, "Bumping yamllint").
+    - name: Check the runner
+      shell: bash
+      env:
+        EXPECTED_PYTHON: "3.14"
+      run: |
+        error() {
+          echo "::error title=yamllint::$* Run the job on ubuntu-26.04."
+          exit 1
+        }
+        if [ "${RUNNER_OS}" != Linux ] || [ "${RUNNER_ARCH}" != X64 ]; then
+          error "This action runs on Linux x86_64, not on ${RUNNER_OS} ${RUNNER_ARCH}."
+        fi
+        if ! python="$(/usr/bin/python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"; then
+          error "The runner has no working /usr/bin/python3."
+        fi
+        if [ "$python" != "$EXPECTED_PYTHON" ]; then
+          error "The runner's /usr/bin/python3 is ${python};" \
+            "this action's PyYAML is pinned to its wheel for Python ${EXPECTED_PYTHON}."
+        fi
+        echo "Runner: ${RUNNER_OS} ${RUNNER_ARCH}, /usr/bin/python3 ${python}"
+
+    # A venv of the image's system Python: pip into the system Python is refused (PEP 668).
+    # --no-deps: requirements.txt lists every runtime dependency, each with its hash.
+    - name: Install yamllint
+      shell: bash
+      run: |
+        venv="${RUNNER_TEMP}/github-action-yamllint"
+        /usr/bin/python3 -m venv "$venv"
+        "${venv}/bin/pip" install --disable-pip-version-check --no-input \
+          --require-hashes --only-binary :all: --no-deps \
+          --requirement "${GITHUB_ACTION_PATH}/requirements.txt"
+
+    # In the workspace root, with the caller's .yamllint (yamllint's defaults without one). Errors
+    # fail the step; warnings appear as annotations only.
+    - name: Lint YAML
+      shell: bash
+      run: |
+        yamllint="${RUNNER_TEMP}/github-action-yamllint/bin/yamllint"
+        "$yamllint" --version
+        "$yamllint" --format github .

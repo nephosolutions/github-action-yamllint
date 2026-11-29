@@ -1,0 +1,51 @@
+---
+# SPDX-FileCopyrightText: 2026 NephoSolutions srl
+# SPDX-License-Identifier: Apache-2.0
+#
+# Tests that the action fails on a YAML error. That it passes on valid YAML is the YAML Lint job
+# in lint.yaml, which runs the action on this repository. Not a required check.
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fails-on-error:
+    name: Fails on a YAML error
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Written here rather than committed, so the YAML Lint check doesn't trip over it.
+      - name: Add a file with a YAML syntax error
+        run: |
+          printf -- '---\nkey: [unclosed\n' > invalid.yaml
+
+      - name: Lint YAML
+        id: lint
+        continue-on-error: true
+        uses: ./
+
+      - name: Check that the action failed
+        env:
+          OUTCOME: ${{ steps.lint.outcome }}
+        run: |
+          if [ "$OUTCOME" != failure ]; then
+            echo "::error title=Test::The action's outcome is '${OUTCOME}' on a file with a YAML error, not 'failure'."
+            exit 1
+          fi
+          echo "The action failed on the YAML error, as it should."
