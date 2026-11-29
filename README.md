@@ -56,7 +56,7 @@ more permissions, another runner) is a major release.
 | Inputs | none |
 | Outputs | none |
 | Permissions the caller must grant | `contents: read`, for the checkout before the action. The action itself uses no token. |
-| Runner | `ubuntu-26.04`, x86_64. The action fails with an error on another OS or architecture, or when `/usr/bin/python3` isn't 3.14: PyYAML is pinned to its wheel for that Python. |
+| Runner | `ubuntu-26.04`, x86_64. The action fails with an error on another OS or architecture, or when `/usr/bin/python3` isn't 3.14. |
 | Reads | the checkout in `$GITHUB_WORKSPACE` and its `.yamllint` |
 | Writes | a venv in `$RUNNER_TEMP/github-action-yamllint` |
 
@@ -87,9 +87,10 @@ pip download --dest wheels --no-deps --only-binary :all: \
 pip hash wheels/*
 ```
 
-Put each version and hash into `requirements.txt`, one `--hash` per pin. When ubuntu-26.04's runner moves to
-another Python (or callers move to another runner), PyYAML's hash and `EXPECTED_PYTHON` in `action.yml` move together;
-another runner is a major release.
+Put each version and its wheel's hash into `requirements.txt`, replacing the pin's old hashes, Dependabot's included.
+When ubuntu-26.04's runner moves to another Python (or callers move to another runner), `EXPECTED_PYTHON` in
+`action.yml` moves, and `requirements.txt` must hold the hash of PyYAML's wheel for the new Python; another runner is a
+major release.
 
 ## Lifecycle copies
 

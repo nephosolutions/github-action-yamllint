@@ -20,9 +20,11 @@ author: NephoSolutions
 runs:
   using: composite
   steps:
-    # requirements.txt pins PyYAML's compiled wheel for ubuntu-26.04: Linux x86_64, CPython 3.14.
-    # Elsewhere, fail here with what's wrong rather than in pip's hash check. Move EXPECTED_PYTHON
-    # together with the PyYAML hash (README.md, "Bumping yamllint").
+    # PyYAML is a compiled wheel, and the action is built and tested for ubuntu-26.04: Linux x86_64,
+    # CPython 3.14. This check, not requirements.txt's hashes (after a Dependabot bump, those of
+    # every file of a version), keeps it there and says what's wrong. When EXPECTED_PYTHON moves,
+    # requirements.txt needs the hash of PyYAML's wheel for the new Python (README.md, "Bumping
+    # yamllint").
     - name: Check the runner
       shell: bash
       env:
@@ -40,7 +42,7 @@ runs:
         fi
         if [ "$python" != "$EXPECTED_PYTHON" ]; then
           error "The runner's /usr/bin/python3 is ${python};" \
-            "this action's PyYAML is pinned to its wheel for Python ${EXPECTED_PYTHON}."
+            "this action supports only Python ${EXPECTED_PYTHON}."
         fi
         echo "Runner: ${RUNNER_OS} ${RUNNER_ARCH}, /usr/bin/python3 ${python}"
 

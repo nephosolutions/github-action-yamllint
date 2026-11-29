@@ -12,8 +12,9 @@
 # actionlint installs its tool inline, at a version pinned here that Dependabot doesn't update;
 # once github-action-actionlint is released, those steps are replaced by that action, pinned by
 # SHA. In this repository, YAML Lint runs its own action from the pull request's checkout
-# (uses: ./), so the required check tests the code under review; in other repositories it calls
-# this action pinned by SHA. The job ids and names stay.
+# (uses: ./), so the required check tests the code under review. github-actions-template's copy
+# installs yamllint inline until it calls this action's first release, pinned by SHA. The job
+# ids and names stay.
 name: Lint
 
 on:
