@@ -3,8 +3,9 @@
 A composite GitHub Action that lints every YAML file of the caller's checkout with
 [yamllint](https://github.com/adrienverge/yamllint), against the caller's `.yamllint`. yamllint and its dependencies
 are pinned by version and SHA-256 in [`requirements.txt`](requirements.txt), so a replaced or compromised release on
-PyPI fails the hash check instead of running. NephoSolutions' repositories run it in their required **YAML Lint**
-check.
+PyPI fails the hash check instead of running. The **YAML Lint** check of
+[github-actions-template](https://github.com/nephosolutions/github-actions-template) and the repositories generated
+from it runs it.
 
 ## Usage
 
@@ -109,8 +110,8 @@ source: a change to one is made there first and then carried into the copies.
 | `release-please-config.json`, `.release-please-manifest.json` | One package at the root, tags `vX.Y.Z` from 1.0.0, one `CHANGELOG.md`. Changes to `.github/` alone cut no release. |
 | `REUSE.toml`, `LICENSES/Apache-2.0.txt` | Copyright and license of the files without an SPDX header (this README, the pull request template, the two JSON files, the `CHANGELOG.md` release-please creates), and the license text where [REUSE](https://reuse.software) looks for it. `LICENSE` holds the same text for GitHub. |
 
-`Pull Request Check`, `actionlint` and `YAML Lint` are the required checks on `main`, set by
-[github-organization](https://github.com/nephosolutions/github-organization) on every repository generated from
+`Pull Request Check`, `actionlint` and `YAML Lint` are the required checks on `main`, set in the organization's
+repository settings (managed as code) on every repository generated from
 [github-actions-template](https://github.com/nephosolutions/github-actions-template). They are the job names, so
 rename a job there first. `.github/workflows/test.yaml` (job **Fails on a YAML error**, not required) checks that the
 action fails on a file with a YAML syntax error.
@@ -149,10 +150,7 @@ What the job needs:
 
 Until all of this is set up, the job fails on every push to `main` with a pointer to this section.
 
-NephoSolutions maintainers: the setup procedure (App naming, the manifest entry that sets variable, environment and
-ruleset through Terraform, key rotation) is the runbook
-[docs/github-actions.md](https://github.com/nephosolutions/github-organization/blob/main/docs/github-actions.md) in
-github-organization.
+Maintainers in the nephosolutions organization follow its internal runbook for this setup.
 
 ## Versions
 
@@ -191,6 +189,10 @@ workflow that receives a secret or `id-token: write`.
 - Pin every action to a full commit SHA with its version as a comment, and run jobs on a fixed runner image
   (`ubuntu-26.04`), not `ubuntu-latest`.
 - Give every workflow `permissions: {}` at the top, and each job only what it needs.
+- Pass values into `run:` scripts through `env:`, never as `${{ }}` expressions inside the script.
+- No job fails as its intended result: a negative test asserts the expected failure inside a job that itself
+  succeeds (a step with `continue-on-error: true` and a check of its `outcome`), so every check on a pull request is
+  green when the change is right.
 - Never `pull_request_target`, and never `workflow_run` with secrets: both run with the base repository's secrets on
   code a pull request can influence.
 - Run `actionlint` and `yamllint .` before pushing, the same as CI: errors fail, warnings (line length) only show.
