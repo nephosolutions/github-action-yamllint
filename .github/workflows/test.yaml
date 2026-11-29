@@ -40,12 +40,29 @@ jobs:
         continue-on-error: true
         uses: ./
 
-      - name: Check that the action failed
+      # The action's outcome alone would also be 'failure' if the runner check or the install
+      # failed. So check that yamllint was installed (its venv path is in action.yml) and that it
+      # reports invalid.yaml's syntax error.
+      - name: Check that the action failed on the YAML error
         env:
           OUTCOME: ${{ steps.lint.outcome }}
         run: |
-          if [ "$OUTCOME" != failure ]; then
-            echo "::error title=Test::The action's outcome is '${OUTCOME}' on a file with a YAML error, not 'failure'."
+          fail() {
+            echo "::error title=Test::$*"
             exit 1
+          }
+          yamllint="${RUNNER_TEMP}/github-action-yamllint/bin/yamllint"
+          if [ "$OUTCOME" != failure ]; then
+            fail "The action's outcome is '${OUTCOME}' on a file with a YAML error, not 'failure'."
+          fi
+          if [ ! -x "$yamllint" ]; then
+            fail "The action failed before it installed yamllint; see its steps above."
+          fi
+          if report="$("$yamllint" --format parsable invalid.yaml)"; then
+            fail "yamllint passes invalid.yaml."
+          fi
+          echo "$report"
+          if ! grep -q '^invalid.yaml:.*\[error\].*(syntax)$' <<< "$report"; then
+            fail "yamllint doesn't report invalid.yaml's syntax error."
           fi
           echo "The action failed on the YAML error, as it should."

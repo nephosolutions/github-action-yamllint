@@ -76,11 +76,13 @@ request, check:
   `requirements.txt` lists, so a new dependency must be added there, with its hash, and a dependency's new version
   must still satisfy yamllint's range.
 
-**By hand:** download the wheels for ubuntu-26.04's Python and take their hashes:
+**By hand:** download the wheels for ubuntu-26.04's Python and take their hashes. pip doesn't widen a
+`manylinux_2_X` platform to older compatible tags, so name each tag a PyYAML wheel may carry:
 
 ```sh
 pip download --dest wheels --no-deps --only-binary :all: \
-  --implementation cp --python-version 3.14 --platform manylinux_2_28_x86_64 \
+  --implementation cp --python-version 3.14 \
+  --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 \
   yamllint==X.Y.Z pathspec==X.Y.Z pyyaml==X.Y.Z
 pip hash wheels/*
 ```
@@ -97,7 +99,7 @@ source: a change to one is made there first and then carried into the copies.
 | File | What it does |
 |------|--------------|
 | `.github/workflows/pull-request.yaml` | Job **Pull Request Check**: the pull request's title is a Conventional Commit (or GitHub's `Revert "…"`), its description has a *Why* and a *What* section and at least 30 characters besides them. Bots are exempt from the description check, not the title check. |
-| `.github/workflows/lint.yaml` | Jobs **actionlint** (lints the workflows and `action.yml`) and **YAML Lint** (lints every YAML file against `.yamllint`; here with this repository's own action, `uses: ./`, so the required check tests the code under review). |
+| `.github/workflows/lint.yaml` | Jobs **actionlint** (lints the workflows; of `action.yml` only the inputs they pass, not its scripts) and **YAML Lint** (lints every YAML file against `.yamllint`; here with this repository's own action, `uses: ./`, so the required check tests the code under review). |
 | `.github/workflows/release.yaml` | Job **Release Please**: opens the release pull request and tags `vX.Y.Z`, as the repository's own release App. Skipped on template repositories. |
 | `.github/dependabot.yml` | Weekly grouped update of the action pins, prefix `deps`, a 7-day cooldown except for `nephosolutions/*`. Here also of `requirements.txt` (`pip`). |
 | `.github/CODEOWNERS` | `@nephosolutions/github-actions-maintainers` owns everything. |

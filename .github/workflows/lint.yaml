@@ -57,8 +57,9 @@ jobs:
           tar -xzf "$archive" actionlint
           echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
 
-      # Reads .github/actionlint.yaml. actionlint checks .github/workflows/ and the local actions
-      # they use: here action.yml too, which lint.yaml and test.yaml run with uses: ./.
+      # Reads .github/actionlint.yaml. actionlint checks .github/workflows/; of a local action they
+      # use (action.yml here), only the inputs, not its steps or their scripts. YAML Lint covers
+      # that file's syntax.
       - name: Lint the workflows
         run: |
           actionlint -version
