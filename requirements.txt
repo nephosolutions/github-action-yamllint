@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 NephoSolutions srl
+# SPDX-License-Identifier: Apache-2.0
+#
+# What action.yml installs: yamllint and every one of its runtime dependencies, each pinned by
+# version and sha256 (pip --require-hashes --only-binary :all: --no-deps). A pin carries the hash
+# of the wheel pip installs on ubuntu-26.04 (CPython 3.14, x86_64) or, after a Dependabot bump,
+# those of every file of that version. The hashes pin the files, not the platform: action.yml's
+# runner check keeps the Python and the architecture.
+#
+# Dependabot (pip) bumps these and rewrites the hashes; README.md, "Bumping yamllint", says what to
+# check in its pull request and how to bump by hand.
+yamllint==1.38.0 \
+    --hash=sha256:fc394a5b3be980a4062607b8fdddc0843f4fa394152b6da21722f5d59013c220
+pathspec==1.1.1 \
+    --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
+pyyaml==6.0.4 \
+    --hash=sha256:c604dc2613c417130479cdd6e55c2faa691b6365aa82b3dafddfcecc2eaf1ac7
